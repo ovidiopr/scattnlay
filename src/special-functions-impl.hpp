@@ -142,50 +142,55 @@ int getNStar(int nmax, ComplexType z, const int valid_digits) {
 
 //******************************************************************************
 // Custom implementation of complex cot function to avoid overflow
-// if Im(z) < 0, then it evaluates cot(z) as conj(cot(conj(z)))
-// see Eqs. 10-12 of [1] for details.
-// [1]H. Du, Mie-Scattering Calculation, Appl. Opt. 43, 1951 (2004).
+// cot(z) = (4 t e + i s (e - 1)(1 + e)(1 + t^2)) / ((e - 1)^2 + t^2 (1 + e)^2),
+// with t = tan(Re z), e = exp(-2 s Im z), s = sign(Im z); e - 1 is evaluated
+// with expm1 so that Im cot(z) stays accurate for nearly real z.
+// See also Eqs. 10-12 of [1] H. Du, Mie-Scattering Calculation, Appl. Opt. 43, 1951 (2004).
 //******************************************************************************
 template <typename FloatType, typename Engine = ScalarEngine<FloatType>, typename ComplexType>
 ComplexType complex_cot(const ComplexType z) {
   auto Remx = Engine::get_real(z);
   auto Immx = Engine::get_imag(z);
-  
+
   auto sgn = Engine::sign(Immx);
-  
-  auto minus_two = Engine::set(-2.0);
-  auto arg = minus_two * sgn * Immx;
-  auto exp_val = Engine::exp(arg);
-  
-  auto tan_val = Engine::tan(Remx);
-  
-  auto exp_tan = exp_val * tan_val;
-  auto a = tan_val - exp_tan;
-  
+  auto arg = Engine::set(-2.0) * sgn * Immx;
+  auto e = Engine::exp(arg);
+  auto em1 = Engine::expm1(arg);
+  auto t = Engine::tan(Remx);
   auto one = Engine::set(1.0);
-  auto b = one + exp_val;
-  
-  auto minus_one = Engine::set(-1.0);
-  auto c = minus_one + exp_val;
-  
-  auto d = tan_val + exp_tan;
-  
-  auto c2 = c * c;
-  auto d2 = d * d;
-  auto denom = c2 + d2;
-  
-  auto ac = a * c;
-  auto bd = b * d;
-  auto num_re = ac + bd;
-  auto re = num_re / denom;
-  
-  auto bc = b * c;
-  auto ad = a * d;
-  auto diff = bc - ad;
-  auto num_im = sgn * diff;
-  auto im = num_im / denom;
-  
+  auto onepe = one + e;
+
+  auto denom = (em1 * em1) + (t * t) * (onepe * onepe);
+  auto re = (Engine::set(4.0) * t * e) / denom;
+  auto im = (sgn * em1 * onepe * (one + t * t)) / denom;
+
   return Engine::make_complex(re, im);
+}
+
+// sin(a + ib) = sin(a) cosh(b) + i cos(a) sinh(b); sinh uses expm1 to stay
+// accurate for small b (nearly real z)
+template <typename FloatType, typename Engine = ScalarEngine<FloatType>, typename ComplexType = std::complex<FloatType> >
+ComplexType complex_sin(const ComplexType z) {
+  auto a = Engine::get_real(z);
+  auto b = Engine::get_imag(z);
+  auto zero = Engine::set(0.0);
+  auto half = Engine::set(0.5);
+  auto cosh_b = half * (Engine::exp(b) + Engine::exp(zero - b));
+  auto sinh_b = half * (Engine::expm1(b) - Engine::expm1(zero - b));
+  return Engine::make_complex(Engine::sin(a) * cosh_b, Engine::cos(a) * sinh_b);
+}
+
+// cos(a + ib) = cos(a) cosh(b) - i sin(a) sinh(b); sinh uses expm1 to stay
+// accurate for small b (nearly real z)
+template <typename FloatType, typename Engine = ScalarEngine<FloatType>, typename ComplexType = std::complex<FloatType> >
+ComplexType complex_cos(const ComplexType z) {
+  auto a = Engine::get_real(z);
+  auto b = Engine::get_imag(z);
+  auto zero = Engine::set(0.0);
+  auto half = Engine::set(0.5);
+  auto cosh_b = half * (Engine::exp(b) + Engine::exp(zero - b));
+  auto sinh_b = half * (Engine::expm1(b) - Engine::expm1(zero - b));
+  return Engine::make_complex(Engine::cos(a) * cosh_b, zero - Engine::sin(a) * sinh_b);
 }
 
 //******************************************************************************
@@ -479,6 +484,17 @@ void evalDownwardD1(const ComplexType z,
 }
 
 //******************************************************************************
+// Upward factor psi_n/psi_{n-1} = n/z - D1_{n-1} = 1/(D1_n + n/z); a and 1/b are equal in exact arithmetic,
+// a cancels for small |z| and b near zeros of psi_{n-1}, so the form with the larger modulus is used
+template <typename Engine>
+inline typename Engine::ComplexV stableUpwardFactor(typename Engine::ComplexV a, typename Engine::ComplexV b) {
+  auto one = Engine::make_complex(Engine::set(1.0), Engine::set(0.0));
+  auto a2 = Engine::add(Engine::mul(Engine::get_real(a), Engine::get_real(a)), Engine::mul(Engine::get_imag(a), Engine::get_imag(a)));
+  auto b2 = Engine::add(Engine::mul(Engine::get_real(b), Engine::get_real(b)), Engine::mul(Engine::get_imag(b), Engine::get_imag(b)));
+  return Engine::select(Engine::ge(a2, b2), a, one / b);
+}
+
+//******************************************************************************
 template <typename FloatType, typename Engine = ScalarEngine<FloatType>, typename ComplexType = std::complex<FloatType>, typename ContainerType = std::vector<std::complex<FloatType> > >
 void evalUpwardD3(const ComplexType z,
                   const ContainerType& D1,
@@ -491,36 +507,24 @@ void evalUpwardD3(const ComplexType z,
 
   // Upward recurrence for PsiZeta and D3 - equations (18a) - (18d)
   
-  auto two = Engine::set(2.0);
-  auto half = Engine::set(0.5);
   auto one = Engine::set(1.0);
   auto zero = Engine::set(0.0);
-  
+
+  // psi_0 zeta_0 = sin(z) (sin(z) - i cos(z)) = -i exp(iz) sin(z); this
+  // product form avoids the cancellation in 0.5 (1 - exp(2iz)) for small |z|
   auto z_re = Engine::get_real(z);
   auto z_im = Engine::get_imag(z);
-  
-  auto two_z_re = two * z_re;
-  auto minus_two_z_im = Engine::set(-2.0) * z_im;
-  
-  auto cos_val = Engine::cos(two_z_re);
-  auto sin_val = Engine::sin(two_z_re);
-  auto exp_val = Engine::exp(minus_two_z_im);
-  
-  auto term_complex = Engine::make_complex(cos_val, sin_val);
-  auto exp_complex = Engine::make_complex(exp_val, zero);
-  
-  auto prod = term_complex * exp_complex;
-  
-  auto one_complex = Engine::make_complex(one, zero);
-  auto diff = one_complex - prod;
-  
-  auto half_complex = Engine::make_complex(half, zero);
-  auto psi_zeta_0 = half_complex * diff;
+  auto exp_minus_im = Engine::exp(zero - z_im);
+  auto exp_iz = Engine::make_complex(Engine::cos(z_re) * exp_minus_im,
+                                     Engine::sin(z_re) * exp_minus_im);
+  auto minus_i = Engine::make_complex(zero, Engine::set(-1.0));
+  auto psi_zeta_0 = minus_i * exp_iz * complex_sin<FloatType, Engine, ComplexType>(z);
   Engine::store(psi_zeta_0, &PsiZeta[0]);
 
   auto d3_0 = Engine::make_complex(zero, one);
   Engine::store(d3_0, &D3[0]);
   
+  auto one_complex = Engine::make_complex(one, zero);
   auto z_inv = one_complex / z;
   auto i_complex = Engine::make_complex(zero, one);
   
@@ -530,12 +534,14 @@ void evalUpwardD3(const ComplexType z,
     
     auto term = n_complex * z_inv;
     
-    auto d1_nm1 = Engine::load(&D1[(n - 1) * lanes]);
     auto d3_nm1 = Engine::load(&D3[(n - 1) * lanes]);
 
-    auto factor1 = term - d1_nm1;
+    // psi factor (n/z - D1_{n-1}) evaluated in its cancellation-free form
+    auto d1_nm1 = Engine::load(&D1[(n - 1) * lanes]);
+    auto d1_n_fwd = Engine::load(&D1[n * lanes]);
+    auto factor1 = stableUpwardFactor<Engine>(term - d1_nm1, d1_n_fwd + term);
     auto factor2 = term - d3_nm1;
-    
+
     auto psi_zeta_nm1 = Engine::load(&PsiZeta[(n - 1) * lanes]);
     auto prod1 = psi_zeta_nm1 * factor1;
     auto psi_zeta_n = prod1 * factor2;
@@ -546,37 +552,6 @@ void evalUpwardD3(const ComplexType z,
     auto d3_n = d1_n + term_div;
     Engine::store(d3_n, &D3[n * lanes]);
   }
-}
-
-template <typename FloatType, typename Engine = ScalarEngine<FloatType>, typename ComplexType = std::complex<FloatType> >
-ComplexType complex_sin(const ComplexType z) {
-  auto a = Engine::get_real(z);
-  auto b = Engine::get_imag(z);
-  
-  auto zero = Engine::set(0.0);
-  auto two = Engine::set(2.0);
-  
-  // term1 = (cos(a) + i*sin(a)) * exp(-b)
-  auto cos_a = Engine::cos(a);
-  auto sin_a = Engine::sin(a);
-  auto exp_minus_b = Engine::exp(zero - b);
-  
-  auto e_ia = Engine::make_complex(cos_a, sin_a);
-  auto term1 = e_ia * Engine::make_complex(exp_minus_b, zero);
-  
-  // term2 = (cos(-a) + i*sin(-a)) * exp(b)
-  auto minus_a = zero - a;
-  auto cos_minus_a = Engine::cos(minus_a);
-  auto sin_minus_a = Engine::sin(minus_a);
-  auto exp_b = Engine::exp(b);
-  
-  auto e_minus_ia = Engine::make_complex(cos_minus_a, sin_minus_a);
-  auto term2 = e_minus_ia * Engine::make_complex(exp_b, zero);
-  
-  auto diff = term1 - term2;
-  auto two_i = Engine::make_complex(zero, two);
-  
-  return diff / two_i;
 }
 
 //******************************************************************************
@@ -602,10 +577,12 @@ void evalUpwardPsi(const ComplexType z,
     auto n_val = Engine::set(static_cast<FloatType>(n));
     auto n_complex = Engine::make_complex(n_val, zero);
     
+    // Eq. (20a) with the factor (n/z - D1_{n-1}) evaluated in its cancellation-free form
     auto term = n_complex * z_inv;
     auto d1_nm1 = Engine::load(&D1[(n - 1) * lanes]);
-    auto factor = term - d1_nm1;
-    
+    auto d1_n = Engine::load(&D1[n * lanes]);
+    auto factor = stableUpwardFactor<Engine>(term - d1_nm1, d1_n + term);
+
     auto psi_nm1 = Engine::load(&Psi[(n - 1) * lanes]);
     auto psi_n = psi_nm1 * factor;
     Engine::store(psi_n, &Psi[n * lanes]);
@@ -613,35 +590,6 @@ void evalUpwardPsi(const ComplexType z,
 }
 
 //******************************************************************************
-template <typename FloatType, typename Engine = ScalarEngine<FloatType>, typename ComplexType = std::complex<FloatType> >
-ComplexType complex_cos(const ComplexType z) {
-  auto a = Engine::get_real(z);
-  auto b = Engine::get_imag(z);
-  
-  auto zero = Engine::set(0.0);
-  auto two = Engine::set(2.0);
-  
-  auto cos_a = Engine::cos(a);
-  auto sin_a = Engine::sin(a);
-  auto exp_minus_b = Engine::exp(zero - b);
-  
-  auto e_ia = Engine::make_complex(cos_a, sin_a);
-  auto term1 = e_ia * Engine::make_complex(exp_minus_b, zero);
-  
-  auto minus_a = zero - a;
-  auto cos_minus_a = Engine::cos(minus_a);
-  auto sin_minus_a = Engine::sin(minus_a);
-  auto exp_b = Engine::exp(b);
-  
-  auto e_minus_ia = Engine::make_complex(cos_minus_a, sin_minus_a);
-  auto term2 = e_minus_ia * Engine::make_complex(exp_b, zero);
-  
-  auto sum = term1 + term2;
-  auto two_complex = Engine::make_complex(two, zero);
-  
-  return sum / two_complex;
-}
-
 //******************************************************************************
 // Sometimes in literature Zeta is also denoted as Ksi, it is a Riccati-Bessel
 // function of third kind.

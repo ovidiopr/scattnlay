@@ -91,6 +91,7 @@ struct HighwayEngine {
   static inline RealV sin(RealV v) { return RealV(hn::Sin(D(), v.v)); }
   static inline RealV cos(RealV v) { return RealV(hn::Cos(D(), v.v)); }
   static inline RealV exp(RealV v) { return RealV(hn::Exp(D(), v.v)); }
+  static inline RealV expm1(RealV v) { return RealV(hn::Expm1(D(), v.v)); }
   static inline RealV tan(RealV v) { 
       return RealV(hn::Div(hn::Sin(D(), v.v), hn::Cos(D(), v.v)));
   }

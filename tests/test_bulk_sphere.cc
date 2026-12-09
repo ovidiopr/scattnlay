@@ -20,16 +20,22 @@ TEST(BulkSphere, ArgPi) {
         {2 * nmie::PI_ * host_index * core_radius / (WL + delta)});
     nmie.RunMieCalculation();
     double Qabs_p = std::abs(static_cast<double>(nmie.GetQabs()));
+    double Qext_p = static_cast<double>(nmie.GetQext());
 
     nmie.SetLayersSize(
         {2 * nmie::PI_ * host_index * core_radius / (WL - delta)});
     nmie.RunMieCalculation();
     double Qabs_m = std::abs(static_cast<double>(nmie.GetQabs()));
+    double Qext_m = static_cast<double>(nmie.GetQext());
 
     nmie.SetLayersSize({2 * nmie::PI_ * host_index * core_radius / (WL)});
     nmie.RunMieCalculation();
     double Qabs = std::abs(static_cast<double>(nmie.GetQabs()));
-    EXPECT_GT(Qabs_p + Qabs_m, Qabs);
+    double Qext = static_cast<double>(nmie.GetQext());
+    // A non-absorbing sphere must show no absorption at, or next to, the zeros of psi_0(mx)
+    EXPECT_LT(Qabs_p, 1e-12 * Qext_p) << "WL=" << WL;
+    EXPECT_LT(Qabs_m, 1e-12 * Qext_m) << "WL=" << WL;
+    EXPECT_LT(Qabs, 1e-12 * Qext) << "WL=" << WL;
   }
 }
 #endif

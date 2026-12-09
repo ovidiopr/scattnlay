@@ -47,6 +47,7 @@
 //**********************************************************************************//
 #include <array>
 #include <complex>
+#include <limits>
 #include <concepts>
 #include <type_traits>
 #include <vector>
@@ -129,6 +130,24 @@ struct ScalarEngine {
   static inline RealV sin(RealV v) { using std::sin; using nmm::sin; return sin(v); }
   static inline RealV cos(RealV v) { using std::cos; using nmm::cos; return cos(v); }
   static inline RealV exp(RealV v) { using std::exp; using nmm::exp; return exp(v); }
+  static inline RealV expm1(RealV v) {
+    if constexpr (std::is_floating_point_v<RealV>) {
+      return std::expm1(v);
+    } else {
+      // Taylor series for small |v|, exp(v) - 1 otherwise (no extra library calls)
+      using std::abs; using nmm::abs; using std::exp; using nmm::exp;
+      if (abs(v) < RealV(0.5)) {
+        RealV term = v, sum = v;
+        for (int k = 2; k < 200; ++k) {
+          term *= v / RealV(k);
+          sum += term;
+          if (abs(term) <= abs(sum) * std::numeric_limits<RealV>::epsilon()) break;
+        }
+        return sum;
+      }
+      return exp(v) - RealV(1);
+    }
+  }
   static inline RealV sqrt(RealV v) { using std::sqrt; using nmm::sqrt; return sqrt(v); }
   static inline RealV log(RealV v) { using std::log; using nmm::log; return log(v); }
   static inline RealV tan(RealV v) { using std::tan; using nmm::tan; return tan(v); }

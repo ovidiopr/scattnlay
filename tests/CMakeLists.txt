@@ -30,6 +30,15 @@ if(GTest_FOUND)
     add_test(NAME "test_Riccati_Bessel_logarithmic_derivative"
         COMMAND "test_Riccati_Bessel_logarithmic_derivative")
 
+    add_executable("test_special_functions_accuracy"
+        test_special_functions_accuracy.cc)
+    target_link_libraries("test_special_functions_accuracy" PRIVATE
+        GTest::gtest GTest::gtest_main
+        project_optimization
+    )
+    add_test(NAME "test_special_functions_accuracy"
+        COMMAND "test_special_functions_accuracy")
+
     if(WITH_HWY)
         add_executable("test_SIMD_Riccati_Bessel"
             test_SIMD_Riccati_Bessel.cc)
