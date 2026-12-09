@@ -202,8 +202,10 @@ void RunFieldKernel(
       std::vector<int> layer_buf(lanes);
       std::vector<size_t> original_indices(lanes);
 
+      // Signed loop index for OpenMP 2.0 (MSVC)
       #pragma omp for schedule(guided)
-      for (size_t b = 0; b < num_batches; ++b) {
+      for (std::ptrdiff_t bb = 0; bb < static_cast<std::ptrdiff_t>(num_batches); ++bb) {
+        size_t b = static_cast<size_t>(bb);
         size_t i = b * lanes;
         size_t n_process = std::min(lanes, count - i);
 

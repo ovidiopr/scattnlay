@@ -13,9 +13,11 @@ message("Hostname:  ${HOSTNAME}")
 message("CMake version:  ${CMAKE_VERSION}")
 
 # Select flags.
-set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O3 -g ")
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
-set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g")
+if(NOT MSVC)
+    set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O3 -g ")
+    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
+    set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +34,7 @@ message("  Installation prefix: ${CMAKE_INSTALL_PREFIX}")
 
 # Set options
 option(BUILD_PYTHON_EXT "Build Python extensions" OFF)
+option(BUILD_TESTS "Build the C++ tests (needs GoogleTest)" ON)
 option(STRICT_BUILD "Fail if Highway is missing" OFF)
 option(BUILD_EXAMPLES "Build examples" OFF)
 option(ENABLE_ASAN "Enable Address Sanitizer" OFF)
@@ -67,7 +70,7 @@ endif()
 # --- DEPENDENCY MANAGEMENT (Modern FetchContent with FIND_PACKAGE_ARGS) ---
 
 # Google Test (for C++ tests)
-if(NOT EMSCRIPTEN)
+if(NOT EMSCRIPTEN AND BUILD_TESTS)
     FetchContent_Declare(
         GTest
         GIT_REPOSITORY https://github.com/google/googletest.git
@@ -78,7 +81,7 @@ if(NOT EMSCRIPTEN)
 endif()
 
 # Nanobind (for Python bindings)
-if(NOT EMSCRIPTEN)
+if(NOT EMSCRIPTEN AND BUILD_PYTHON_EXT)
     find_package(Python COMPONENTS Interpreter Development REQUIRED)
     find_package(nanobind CONFIG QUIET)
     if(NOT nanobind_FOUND)
@@ -141,17 +144,20 @@ endif()
 # --- INTERFACE LIBRARIES FOR COMPILER FLAGS (Phase 3) ---
 # Create interface libraries to avoid global pollution
 
-# Warning flags
+# Warning and optimization flags (GCC/Clang options have no MSVC equivalent with the same meaning)
 add_library(project_warnings INTERFACE)
-target_compile_options(project_warnings INTERFACE
-    -W -Wall -pedantic -Werror
-)
-
-# Optimization flags
 add_library(project_optimization INTERFACE)
-target_compile_options(project_optimization INTERFACE
-    -funroll-loops -fstrict-aliasing
-)
+if(MSVC)
+    target_compile_options(project_warnings INTERFACE /W3 /permissive- /utf-8)
+    target_compile_definitions(project_warnings INTERFACE _USE_MATH_DEFINES NOMINMAX)
+else()
+    target_compile_options(project_warnings INTERFACE
+        -W -Wall -pedantic -Werror
+    )
+    target_compile_options(project_optimization INTERFACE
+        -funroll-loops -fstrict-aliasing
+    )
+endif()
 
 # --- TARGET CONFIGURATION ---
 add_subdirectory(src)
@@ -177,7 +183,7 @@ endforeach ()
 # Install Python scripts
 install(FILES scattnlay/__init__.py scattnlay/main.py DESTINATION scattnlay)
 
-if(NOT EMSCRIPTEN)
+if(NOT EMSCRIPTEN AND BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
     

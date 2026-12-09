@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 project(scattnlay_tests C CXX)
+    add_custom_command(TARGET test_capi POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:scattnlay_capi> $<TARGET_FILE_DIR:test_capi>)
+    add_test(NAME test_capi COMMAND test_capi)
+endif()
 
 # -- Dependency (Google Test)
 find_package(GTest)
@@ -19,16 +23,19 @@ if(GTest_FOUND)
 
     # In included file test_spec_functions_data.hpp there are results of multiple
     # precision computation that may overflow double precision at compile time.
-    add_executable("test_Riccati_Bessel_logarithmic_derivative"
-        test_Riccati_Bessel_logarithmic_derivative.cc)
-    target_compile_options("test_Riccati_Bessel_logarithmic_derivative" 
-        PRIVATE -Wno-overflow -Wno-literal-range)
-    target_link_libraries("test_Riccati_Bessel_logarithmic_derivative" PRIVATE 
-        GTest::gtest GTest::gtest_main
-        project_optimization
-    )
-    add_test(NAME "test_Riccati_Bessel_logarithmic_derivative"
-        COMMAND "test_Riccati_Bessel_logarithmic_derivative")
+    # Its reference data overflow double literals, which MSVC rejects
+    if(NOT MSVC)
+        add_executable("test_Riccati_Bessel_logarithmic_derivative"
+            test_Riccati_Bessel_logarithmic_derivative.cc)
+        target_compile_options("test_Riccati_Bessel_logarithmic_derivative" 
+            PRIVATE "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wno-overflow;-Wno-literal-range>")
+        target_link_libraries("test_Riccati_Bessel_logarithmic_derivative" PRIVATE 
+            GTest::gtest GTest::gtest_main
+            project_optimization
+        )
+        add_test(NAME "test_Riccati_Bessel_logarithmic_derivative"
+            COMMAND "test_Riccati_Bessel_logarithmic_derivative")
+    endif()
 
     add_executable("test_special_functions_accuracy"
         test_special_functions_accuracy.cc)
@@ -43,7 +50,7 @@ if(GTest_FOUND)
         add_executable("test_SIMD_Riccati_Bessel"
             test_SIMD_Riccati_Bessel.cc)
         target_compile_options("test_SIMD_Riccati_Bessel"
-            PRIVATE -Wno-overflow -Wno-literal-range)
+            PRIVATE "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wno-overflow;-Wno-literal-range>")
         target_link_libraries("test_SIMD_Riccati_Bessel" PRIVATE 
             GTest::gtest GTest::gtest_main
             hwy::hwy
@@ -88,7 +95,7 @@ if(GTest_FOUND)
 
     add_executable("test_bulk_sphere" test_bulk_sphere.cc)
     target_compile_options("test_bulk_sphere" 
-        PRIVATE -Wno-overflow -Wno-unused-parameter)
+        PRIVATE "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wno-overflow;-Wno-unused-parameter>")
     target_link_libraries("test_bulk_sphere" PRIVATE 
         GTest::gtest GTest::gtest_main
         project_optimization
