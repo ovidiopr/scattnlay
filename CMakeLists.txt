@@ -34,6 +34,7 @@ message("  Installation prefix: ${CMAKE_INSTALL_PREFIX}")
 
 # Set options
 option(BUILD_PYTHON_EXT "Build Python extensions" OFF)
+option(BUILD_C_API "Build the C API shared library (scattnlay.dll / libscattnlay.so / libscattnlay.dylib)" OFF)
 option(BUILD_TESTS "Build the C++ tests (needs GoogleTest)" ON)
 option(STRICT_BUILD "Fail if Highway is missing" OFF)
 option(BUILD_EXAMPLES "Build examples" OFF)

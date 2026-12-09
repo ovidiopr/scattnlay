@@ -28,6 +28,28 @@ set_target_properties(nmie_obj_dp PROPERTIES
     INTERPROCEDURAL_OPTIMIZATION ON
 )
 
+# C API shared library
+if(BUILD_C_API)
+    add_library(scattnlay_capi SHARED ${CMAKE_CURRENT_LIST_DIR}/scattnlay_c.cc)
+    target_link_libraries(scattnlay_capi PRIVATE nmie_obj_dp project_warnings project_optimization)
+    target_include_directories(scattnlay_capi PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}> $<INSTALL_INTERFACE:include/scattnlay>)
+    target_compile_definitions(scattnlay_capi PRIVATE SCATTNLAY_CAPI_EXPORTS SCATTNLAY_VERSION="${PROJECT_VERSION}")
+    set_target_properties(scattnlay_capi PROPERTIES
+        OUTPUT_NAME scattnlay
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(OpenMP_FOUND)
+        target_link_libraries(scattnlay_capi PRIVATE OpenMP::OpenMP_CXX)
+    endif()
+    install(TARGETS scattnlay_capi
+        RUNTIME DESTINATION bin
+        LIBRARY DESTINATION lib
+        ARCHIVE DESTINATION lib)
+    install(FILES scattnlay_c.h DESTINATION include/scattnlay)
+endif()
+
 # Double Precision Targets
 add_executable(scattnlay-dp ${CMAKE_CURRENT_LIST_DIR}/farfield.cc)
 target_link_libraries(scattnlay-dp PRIVATE nmie_obj_dp project_warnings project_optimization)

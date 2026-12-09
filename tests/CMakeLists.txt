@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
 project(scattnlay_tests C CXX)
+
+# -- C API test (pure C, no GoogleTest)
+if(BUILD_C_API)
+    add_executable(test_capi test_capi.c)
+    target_link_libraries(test_capi PRIVATE scattnlay_capi)
+    if(NOT MSVC)
+        target_link_libraries(test_capi PRIVATE m)
+    endif()
     add_custom_command(TARGET test_capi POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:scattnlay_capi> $<TARGET_FILE_DIR:test_capi>)
     add_test(NAME test_capi COMMAND test_capi)
