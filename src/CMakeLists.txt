@@ -28,18 +28,6 @@ set_target_properties(nmie_obj_dp PROPERTIES
     INTERPROCEDURAL_OPTIMIZATION ON
 )
 
-# Multi Precision Object Library
-if(Boost_FOUND)
-    add_library(nmie_obj_mp OBJECT ${CMAKE_CURRENT_LIST_DIR}/nmie.cc)
-    target_compile_definitions(nmie_obj_mp PRIVATE MULTI_PRECISION=100)
-    target_link_libraries(nmie_obj_mp PUBLIC Boost::headers project_warnings project_optimization)
-    target_include_directories(nmie_obj_mp PUBLIC ${CMAKE_CURRENT_LIST_DIR})
-    set_target_properties(nmie_obj_mp PROPERTIES 
-        POSITION_INDEPENDENT_CODE ON
-        INTERPROCEDURAL_OPTIMIZATION ON
-    )
-endif()
-
 # Double Precision Targets
 add_executable(scattnlay-dp ${CMAKE_CURRENT_LIST_DIR}/farfield.cc)
 target_link_libraries(scattnlay-dp PRIVATE nmie_obj_dp project_warnings project_optimization)
@@ -64,17 +52,6 @@ endif()
 add_executable(fieldnlay-dp ${CMAKE_CURRENT_LIST_DIR}/nearfield.cc)
 target_link_libraries(fieldnlay-dp PRIVATE nmie_obj_dp project_warnings project_optimization)
 set_target_properties(fieldnlay-dp PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-
-# Multi Precision Targets
-if (Boost_FOUND)
-    add_executable(scattnlay-mp ${CMAKE_CURRENT_LIST_DIR}/farfield.cc)
-    target_link_libraries(scattnlay-mp PRIVATE nmie_obj_mp project_warnings project_optimization)
-    set_target_properties(scattnlay-mp PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-
-    add_executable(fieldnlay-mp ${CMAKE_CURRENT_LIST_DIR}/nearfield.cc)
-    target_link_libraries(fieldnlay-mp PRIVATE nmie_obj_mp project_warnings project_optimization)
-    set_target_properties(fieldnlay-mp PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-endif()
 
 # WebAssembly Target
 if(EMSCRIPTEN)
@@ -117,15 +94,6 @@ install(TARGETS scattnlay-dp fieldnlay-dp
     ARCHIVE DESTINATION lib
 )
 
-if(Boost_FOUND)
-    install(TARGETS scattnlay-mp fieldnlay-mp 
-        EXPORT scattnlayTargets
-        RUNTIME DESTINATION bin
-        LIBRARY DESTINATION lib
-        ARCHIVE DESTINATION lib
-    )
-endif()
-
 if(EMSCRIPTEN)
     install(TARGETS nmiejs 
         EXPORT scattnlayTargets
@@ -156,17 +124,6 @@ if(BUILD_PYTHON_EXT)
         target_link_libraries(scattnlay_dp PRIVATE OpenMP::OpenMP_CXX)
     endif()
     
-    if(ENABLE_MP)
-        # scattnlay_mp
-        nanobind_add_module(scattnlay_mp LTO nb-wrapper.cc)
-        target_compile_definitions(scattnlay_mp PRIVATE MULTI_PRECISION=100)
-        target_link_libraries(scattnlay_mp PRIVATE nmie_obj_mp)
-        target_compile_options(scattnlay_mp PRIVATE -Wno-nested-anon-types -Wno-zero-length-array)
-        if(OpenMP_FOUND)
-            target_link_libraries(scattnlay_mp PRIVATE OpenMP::OpenMP_CXX)
-        endif()
-    endif()
-
     if(WITH_HWY)
         # scattnlay_simd
         nanobind_add_module(scattnlay_simd LTO nb-wrapper.cc)
@@ -179,9 +136,6 @@ if(BUILD_PYTHON_EXT)
     endif()
     
     install(TARGETS scattnlay_dp DESTINATION scattnlay)
-    if(ENABLE_MP)
-        install(TARGETS scattnlay_mp DESTINATION scattnlay)
-    endif()
     if(WITH_HWY)
         install(TARGETS scattnlay_simd DESTINATION scattnlay)
     endif()

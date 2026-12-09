@@ -5,7 +5,6 @@
   - **Build System:** CMake.
   - **WASM Compilation:** Emscripten with SIMD support.
   - **SIMD Library:** Google Highway.
-  - **Multiprecision:** Boost Multiprecision library.
 - **Testing:** Vitest for frontend, pytest for Python bindings, and Google Test for C++ core.
 - **Frontend:** Vue 3 (Composition API), Quasar v2, Vite, TypeScript, using core WASM module.
 

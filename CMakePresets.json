@@ -13,7 +13,6 @@
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "ENABLE_MP": "ON",
         "WITH_HWY": "ON"
       }
     },
@@ -28,33 +27,12 @@
       }
     },
     {
-      "name": "multiprecision",
-      "displayName": "Multi-Precision Build",
-      "description": "Enable Boost multiprecision support",
-      "inherits": "default",
-      "binaryDir": "${sourceDir}/build_mp",
-      "cacheVariables": {
-        "ENABLE_MP": "ON"
-      }
-    },
-    {
       "name": "simd",
       "displayName": "SIMD Build (Highway)",
       "description": "Enable Google Highway SIMD optimizations",
       "inherits": "default",
       "binaryDir": "${sourceDir}/build_simd",
       "cacheVariables": {
-        "WITH_HWY": "ON"
-      }
-    },
-    {
-      "name": "simd-mp",
-      "displayName": "SIMD + Multi-Precision",
-      "description": "Enable both SIMD and multiprecision",
-      "inherits": "default",
-      "binaryDir": "${sourceDir}/build_simd_mp",
-      "cacheVariables": {
-        "ENABLE_MP": "ON",
         "WITH_HWY": "ON"
       }
     },
@@ -66,7 +44,6 @@
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "ENABLE_MP": "OFF",
         "WITH_HWY": "OFF"
       },
       "condition": {
@@ -119,19 +96,9 @@
       "displayName": "Debug Build"
     },
     {
-      "name": "multiprecision",
-      "configurePreset": "multiprecision",
-      "displayName": "Multi-Precision Build"
-    },
-    {
       "name": "simd",
       "configurePreset": "simd",
       "displayName": "SIMD Build"
-    },
-    {
-      "name": "simd-mp",
-      "configurePreset": "simd-mp",
-      "displayName": "SIMD + Multi-Precision Build"
     },
     {
       "name": "wasm-release",
@@ -153,12 +120,6 @@
       "name": "debug",
       "configurePreset": "debug",
       "displayName": "Debug Test",
-      "inherits": "default"
-    },
-    {
-      "name": "multiprecision",
-      "configurePreset": "multiprecision",
-      "displayName": "Multi-Precision Test",
       "inherits": "default"
     },
     {

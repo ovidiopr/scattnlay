@@ -49,10 +49,6 @@ To compile the source you will need a C++11 capable compiler.
 
 ### Dependencies
 
-**MultiPrecision (Optional):**
- - Ubuntu/Debian: `sudo apt install libboost-all-dev`
- - macOS: `brew install boost`
-
 **SIMD Acceleration (Optional, Recommended):**
  - Ubuntu/Debian: `sudo apt install libhwy-dev`
  - macOS: `brew install highway`
@@ -189,10 +185,6 @@ Scattnlay "Hello world!" example:
 The complete `example-minimal.cc` and a bit more complicated
 `example-get-Mie.cc` can be found in example directory along with
 `go-cc-examples.sh` script with build commands.
-
-`example-get-Mie.cc` can be compiled using double precision or
-multiple precision (just include `-DMULTI_PRECISION=200` to use 200
-digits for calculations). 
 
 Related papers
 --------------

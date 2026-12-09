@@ -765,10 +765,6 @@ unsigned int MultiLayerMie<FloatType, Engine>::calcNmax(FloatType xL) const {
     nmax = std::max(nmax, riM1);
   }
   nmax += 15;  // Final nmax value
-#ifdef MULTI_PRECISION
-  nmax += MULTI_PRECISION;  // TODO we may need to use more terms that this for
-                            // MP computations.
-#endif
   // nmax *= nmax;
   // printf("using nmax %i\n", nmax);
   return nmax;

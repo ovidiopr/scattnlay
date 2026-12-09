@@ -43,18 +43,8 @@ except ImportError:
 import numpy as np
 import sys
 
+# Multiple precision (Boost) was removed; mie_mp stays for backward compatibility and mp=True falls back to double precision
 mie_mp = None
-# mesomie_mp = None
-try:
-    try:
-        from .scattnlay_mp import mie_mp as mie_mp_
-    except ImportError:
-        from scattnlay_mp import mie_mp as mie_mp_
-    mie_mp = mie_mp_()
-    # from scattnlay_mp import mesomie_mp as mesomie_mp_
-    # mesomie_mp = mesomie_mp_()
-except:
-    pass
 mie_simd = None
 try:
     try:
@@ -127,7 +117,7 @@ def scattcoeffs(x, m, nmax=-1, pl=-1, mp=False):
               calculations. Only use it if you know what you are doing, otherwise
               set this parameter to -1 and the function will calculate it.
         pl: Index of PEC layer. If there is none just send -1.
-        mp: Use multiple (True) or double (False) precision.
+        mp: Ignored; multiple precision was removed and double precision is always used.
 
     Returns: (terms, an, bn)
     with
@@ -214,7 +204,7 @@ def expancoeffs(x, m, nmax=-1, pl=-1, mp=False):
               calculations. Only use it if you know what you are doing, otherwise
               set this parameter to -1 and the function will calculate it.
         pl: Index of PEC layer. If there is none just send -1.
-        mp: Use multiple (True) or double (False) precision.
+        mp: Ignored; multiple precision was removed and double precision is always used.
 
     Returns: (terms, an, bn, cn, dn)
     with
@@ -311,7 +301,7 @@ def scattnlay(x, m, theta=np.zeros(0, dtype=float), nmax=-1, pl=-1, mp=False):
         nmax: Maximum number of multipolar expansion terms to be used for the
               calculations. Only use it if you know what you are doing.
         pl: Index of PEC layer. If there is none just send -1.
-        mp: Use multiple (True) or double (False) precision.
+        mp: Ignored; multiple precision was removed and double precision is always used.
 
     Returns: (terms, Qext, Qsca, Qabs, Qbk, Qpr, g, Albedo, S1, S2)
     with
@@ -401,7 +391,7 @@ def fieldnlay(x, m, xp, yp, zp, nmax=-1, pl=-1, mp=False):
         nmax: Maximum number of multipolar expansion terms to be used for the
               calculations. Only use it if you know what you are doing.
         pl: Index of PEC layer. If there is none just send -1.
-        mp: Use multiple (True) or double (False) precision.
+        mp: Ignored; multiple precision was removed and double precision is always used.
 
     Returns: (terms, E, H)
     with

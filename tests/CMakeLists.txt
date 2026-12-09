@@ -115,30 +115,6 @@ if(GTest_FOUND)
     endif()
     add_test(NAME "test_openmp_field" COMMAND "test_openmp_field")
 
-    if(Boost_FOUND)
-        add_executable("test_bulk_sphere_multi_precision" test_bulk_sphere.cc)
-        target_compile_options("test_bulk_sphere_multi_precision"
-            PRIVATE -Wno-overflow -Wno-unused-parameter)
-        target_compile_definitions("test_bulk_sphere_multi_precision" PRIVATE MULTI_PRECISION=100)
-        target_link_libraries("test_bulk_sphere_multi_precision" PRIVATE
-            GTest::gtest GTest::gtest_main
-            Boost::headers
-            project_optimization
-        )
-        add_test(NAME "test_bulk_sphere_multi_precision"
-            COMMAND "test_bulk_sphere_multi_precision")
-
-        add_executable("test_near_field_multi_precision"
-            test_near_field.cc)
-        target_compile_definitions("test_near_field_multi_precision" PRIVATE MULTI_PRECISION=100)
-        target_link_libraries("test_near_field_multi_precision" PRIVATE
-            GTest::gtest GTest::gtest_main
-            Boost::headers
-            project_warnings
-        )
-        add_test(NAME "test_near_field_multi_precision"
-            COMMAND "test_near_field_multi_precision")
-    endif()
 endif()
 
 # Benchmark

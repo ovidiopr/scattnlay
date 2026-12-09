@@ -61,11 +61,6 @@
 #include "hwy/contrib/math/math-inl.h"
 #endif
 
-#ifdef MULTI_PRECISION
-#include <boost/multiprecision/cpp_bin_float.hpp>
-#include <boost/multiprecision/number.hpp>
-#endif  // MULTI_PRECISION
-
 namespace nmie {
 
   inline void setNumThreads(int n) {
@@ -81,14 +76,8 @@ namespace hn = hwy::HWY_NAMESPACE;
 #include "highway-engine.hpp"
 #endif
 
-#ifdef MULTI_PRECISION
-namespace nmm = boost::multiprecision;
-typedef nmm::number<nmm::cpp_bin_float<MULTI_PRECISION> > FloatType;
-#else
 namespace nmm = std;
 typedef double FloatType;
-// typedef float FloatType;
-#endif  // MULTI_PRECISION
 
 template <typename T>
 concept MathEngine = requires(typename T::RealV v, typename T::ComplexV z, typename T::MaskV m) {

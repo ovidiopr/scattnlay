@@ -32,7 +32,7 @@ message("  Installation prefix: ${CMAKE_INSTALL_PREFIX}")
 
 # Set options
 option(BUILD_PYTHON_EXT "Build Python extensions" OFF)
-option(STRICT_BUILD "Fail if Boost or Highway are missing" OFF)
+option(STRICT_BUILD "Fail if Highway is missing" OFF)
 option(BUILD_EXAMPLES "Build examples" OFF)
 option(ENABLE_ASAN "Enable Address Sanitizer" OFF)
 
@@ -41,18 +41,7 @@ if(ENABLE_ASAN)
     add_link_options(-fsanitize=address)
 endif()
 
-# 1. Boost (Multi-Precision)
-find_package(Boost 1.60.0 QUIET COMPONENTS headers)
-if(Boost_FOUND)
-    set(ENABLE_MP ON)
-else()
-    if(STRICT_BUILD)
-        message(FATAL_ERROR "STRICT_BUILD: Boost not found.")
-    endif()
-    set(ENABLE_MP OFF)
-endif()
-
-# 2. Highway (SIMD)
+# Highway (SIMD)
 find_package(hwy QUIET)
 if(hwy_FOUND)
     set(WITH_HWY ON)
@@ -107,11 +96,6 @@ if(WITH_HWY)
         FIND_PACKAGE_ARGS NAMES hwy
     )
     FetchContent_MakeAvailable(hwy)
-endif()
-
-# Boost (Multiprecision - header-only)
-if(ENABLE_MP)
-    find_package(Boost 1.60.0 REQUIRED)
 endif()
 
 # OpenMP

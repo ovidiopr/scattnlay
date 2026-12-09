@@ -29,7 +29,7 @@
 #
 import numpy as np
 import matplotlib.pyplot as plt
-from scattnlay import mie, mie_mp
+from scattnlay import mie
 
 # npts = 151/2
 npts = 51/2
@@ -37,7 +37,6 @@ factor = 3  # plot extent compared to sphere radius
 # total_r = 0.055/2/np.pi  # mkm
 total_r = 1
 isMP = False
-# isMP = True
 
 # terms_in = 210
 terms_in = -1
@@ -84,13 +83,6 @@ mie.RunMieCalculation()
 Qsca =  mie.GetQsca()
 terms = mie.GetMaxTerms()
 print("   Qsca = " + str(Qsca)+" terms = "+str(terms))
-mie_mp.SetLayersSize(x)
-mie_mp.SetLayersIndex(m)
-mie_mp.RunMieCalculation()
-Qsca =  mie_mp.GetQsca()
-terms = mie_mp.GetMaxTerms()
-
-print("mp Qsca = " + str(Qsca)+" terms = "+str(terms))
 # exit(1)
 
 # mie.SetFieldCoords(xp, yp, zp)
@@ -108,19 +100,9 @@ for i in range(len(r_all)):
     for j in range(len(theta_all)):
         theta.append(theta_all[j])
         r.append(r_all[i])
-if isMP:
-    mie_mp.RunFieldCalculationPolar(4, 3, x[-1], x[-1]*3, 0, np.pi, 0, 0, False, terms_in)
-    mie_mp.RunFieldCalculationPolar(outer_arc_points, r_points, from_r, to_r, from_theta, to_theta, 0, 0, False, terms_in)
-    Eabs = (mie_mp.GetFieldEabs())**2
-    terms = mie_mp.GetMaxTerms()
-else:
-    # mie.RunFieldCalculationPolar(4, 3, x[-1], x[-1]*3, 0, np.pi, 0, 0, True, -1)
-    # Eabs = (mie.GetFieldEabs())**2
-    # print(Eabs)
-    # exit(1)
-    mie.RunFieldCalculationPolar(outer_arc_points, r_points, from_r, to_r, from_theta, to_theta, 0, 0, False, terms_in)
-    Eabs = (mie.GetFieldEabs())**2
-    terms = mie.GetMaxTerms()
+mie.RunFieldCalculationPolar(outer_arc_points, r_points, from_r, to_r, from_theta, to_theta, 0, 0, False, terms_in)
+Eabs = (mie.GetFieldEabs())**2
+terms = mie.GetMaxTerms()
 print(mp, "min(Eabs)=", np.min(Eabs)," max(Eabs)=", np.max(Eabs)," terms = "+str(terms), ' size=', Eabs.size)
 
 

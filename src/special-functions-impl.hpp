@@ -450,9 +450,6 @@ void evalDownwardD1(const ComplexType z,
   int lanes = Engine::Lanes();
   int nmax = (D1.size() / lanes) - 1;
   int valid_digits = 16;
-#ifdef MULTI_PRECISION
-  valid_digits += MULTI_PRECISION;
-#endif
   int nstar = NStarCalculator<FloatType, Engine, ComplexType>::get(nmax, z, valid_digits);
   D1.resize((nstar + 1) * lanes);
   // Downward recurrence for D1 - equations (16a) and (16b)

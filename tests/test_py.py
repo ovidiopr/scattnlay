@@ -1,5 +1,5 @@
 import unittest
-from scattnlay import mie, mie_mp, mie_simd
+from scattnlay import mie, mie_simd
 from scattnlay import mesomie
 import numpy as np
 
@@ -59,7 +59,7 @@ class TestStringMethods(unittest.TestCase):
 
     def test_bulk_multilayer(self):
         tol = 3e-7
-        for solver in [mie, mie_mp, mie_simd]:
+        for solver in [mie, mie_simd]:
             if solver is None:
                 continue
             print("Using solver: ", solver)
@@ -94,12 +94,10 @@ class TestStringMethods(unittest.TestCase):
             {'x': 10000.0, 'm': 10.0 + 10j, 's1_0': 5.01479e7 + 120600.0j, 's1_pi': 2252.48 + 3924.47j, 'id': 'm'}
         ]
 
-        for solver in [mie_mp, mie, mie_simd]:
+        for solver in [mie, mie_simd]:
             if solver is None: continue
             print(f"Testing Du Table 2 with solver: {solver}")
             for c in cases:
-                if solver == mie_mp and c['x'] > 1000:
-                    continue
                 solver.SetLayersSize(c['x'])
                 solver.SetLayersIndex(c['m'])
                 solver.SetAngles(np.array([0.0, np.pi]))

@@ -633,9 +633,6 @@ void calcExpanCoeffsKernel(
     }
 
     int print_precision = 16;
-#ifdef MULTI_PRECISION
-    print_precision = MULTI_PRECISION;
-#endif
     // Check the result and change  aln_[0][n] and aln_[0][n] for exact zero
     int print_count = 0;
     for (int n = 0; n < nmax_; ++n) {

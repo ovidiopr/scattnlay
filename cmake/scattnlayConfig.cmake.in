@@ -7,10 +7,6 @@ if(@WITH_HWY@)
     find_dependency(hwy)
 endif()
 
-if(@ENABLE_MP@)
-    find_dependency(Boost 1.60.0)
-endif()
-
 if(@ENABLE_OPENMP@)
     find_dependency(OpenMP)
 endif()

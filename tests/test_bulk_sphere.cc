@@ -5,7 +5,6 @@
 
 // TODO fails for MP with 100 digits. And 16 digits, which should be equal to
 // double precision.
-#ifndef MULTI_PRECISION
 // TEST(BulkSphere, DISABLED_ArgPi) {
 //******************************************************************************
 TEST(BulkSphere, ArgPi) {
@@ -38,7 +37,6 @@ TEST(BulkSphere, ArgPi) {
     EXPECT_LT(Qabs, 1e-12 * Qext) << "WL=" << WL;
   }
 }
-#endif
 
 //******************************************************************************
 // A list of tests for a bulk sphere from
@@ -85,7 +83,6 @@ struct DuAmplitudeCase {
   char id;
 };
 
-#ifndef MULTI_PRECISION
 TEST(BulkSphere, DuTable2Amplitudes) {
   std::vector<DuAmplitudeCase> cases = {
       {0.099,
@@ -161,7 +158,6 @@ TEST(BulkSphere, DuTable2Amplitudes) {
                      -static_cast<double>(S2[1].real()));
   }
 }
-#endif
 
 //******************************************************************************
 // TEST(BulkSphere, DISABLED_HandlesInput) {

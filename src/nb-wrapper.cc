@@ -98,30 +98,6 @@ void declare_mesomie(nb::module_& m, const std::string& pyclass_name) {
       .def("GetQsca", &mesomie::template GetQsca<double>);
 }
 
-#ifdef MULTI_PRECISION
-std::string precision_name = "_mp";
-NB_MODULE(scattnlay_mp, m) {
-  m.doc() = "The Python version of scattnlay (nanobind)";
-
-  try {
-    nb::handle h = nb::type<nmie::Planes>();
-    if (!nb::hasattr(m, "Planes")) {
-      m.attr("Planes") = h;
-    }
-  } catch (...) {
-    nb::enum_<nmie::Planes>(m, "Planes")
-        .value("kEk", nmie::Planes::kEk)
-        .value("kHk", nmie::Planes::kHk)
-        .value("kEH", nmie::Planes::kEH)
-        .export_values();
-  }
-
-  declare_mie<nmie::FloatType, nmie::DefaultEngine<nmie::FloatType>>(m,
-                                                                     "mie_mp");
-  declare_mesomie<nmie::FloatType>(m, "mesomie_mp");
-  m.def("setNumThreads", &nmie::setNumThreads);
-}
-#else
 std::string precision_name = "_dp";
 NB_MODULE(scattnlay_dp, m) {
   m.doc() = "The Python version of scattnlay (nanobind)";
@@ -147,7 +123,6 @@ NB_MODULE(scattnlay_dp, m) {
 #endif
   m.def("setNumThreads", &nmie::setNumThreads);
 }
-#endif
 
 #ifdef BUILD_SIMD_MODULE
 #include "nmie-batch.hpp"

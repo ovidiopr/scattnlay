@@ -40,9 +40,6 @@
 #include <numbers>
 
 #include "nmie-precision.hpp"
-//#ifdef MULTI_PRECISION
-//#include <boost/math/constants/constants.hpp>
-//#endif
 
 namespace nmie {
 //******************************************************************************
@@ -217,12 +214,7 @@ enum Modes { kAll = -1, kElectric = 0, kMagnetic = 1 };
 enum Planes { kEk = 0, kHk = 1, kEH = 2 };
 
 //******************************************************************************
-#ifdef MULTI_PRECISION
-#include <boost/math/constants/constants.hpp>
-const FloatType PI_ = boost::math::constants::pi<FloatType>();
-#else
 const FloatType PI_ = std::numbers::pi_v<FloatType>;
-#endif
 // light speed [m/s]
 const double cc_ = 2.99792458e8;
 // assume non-magnetic (MU=MU0=const) [N/A^2]
@@ -245,19 +237,8 @@ void calcPsiZeta(std::complex<FloatType> z,
 template <typename FloatType = double, MathEngine Engine = DefaultEngine<FloatType>>
 class MultiLayerMie {
  public:
-#ifdef MULTI_PRECISION
-  const FloatType convergence_threshold_ = std::pow(10, -MULTI_PRECISION / 2);
-  //    const FloatType convergence_threshold_ = 1e-50;
-  //    const FloatType nearfield_convergence_threshold_ = std::pow(10,
-  //    -MULTI_PRECISION/2);
-
-  // For near-field evaluation we use Le Ru cutoff which is valid only for
-  // double precision, so convergence threshold is the same
-  const FloatType nearfield_convergence_threshold_ = 1e-14;
-#else
   const double convergence_threshold_ = 1e-25;
   const double nearfield_convergence_threshold_ = 1e-14;
-#endif
   void RunMieCalculation() const;
 
   void RunFieldCalculation(bool isMarkUnconverged = true) const;
