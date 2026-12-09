@@ -370,7 +370,10 @@ def fieldnlay_(x, m, xp, yp, zp, nmax=-1, pl=-1, mp=False):
         if mp:
             print('Failed to load multiprecision module, using double precision instead...',
                   file=sys.stderr)
-        SetLayersIndex(m)
+        mie_ = mie_dp
+    mie = mie_()
+    mie.SetLayersSize(x)
+    mie.SetLayersIndex(m)
     mie.SetPECLayer(pl)
     mie.SetMaxTerms(nmax)
     mie.SetFieldCoords(xp, yp, zp)
