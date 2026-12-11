@@ -93,6 +93,10 @@ endif()
 
 # Google Highway (SIMD)
 if(WITH_HWY)
+    # Highway's own tests and examples are not needed (its bundled googletest fails with CMake >= 4)
+    set(HWY_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+    set(HWY_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(HWY_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(
         hwy
         GIT_REPOSITORY https://github.com/google/highway.git
@@ -100,6 +104,10 @@ if(WITH_HWY)
         FIND_PACKAGE_ARGS NAMES hwy
     )
     FetchContent_MakeAvailable(hwy)
+    # A fetched Highway defines hwy, an installed one hwy::hwy
+    if(TARGET hwy AND NOT TARGET hwy::hwy)
+        add_library(hwy::hwy ALIAS hwy)
+    endif()
 endif()
 
 # OpenMP

@@ -81,6 +81,22 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_CXX_COMPILER": "clang++"
       }
+    },
+    {
+      "name": "scatterlab",
+      "displayName": "ScatterLab C API library",
+      "description": "Release build of the C API shared library only, copied to the ScatterLab folder",
+      "binaryDir": "${sourceDir}/build-scatterlab",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_C_API": "ON",
+        "BUILD_TESTS": "OFF",
+        "BUILD_EXAMPLES": "OFF",
+        "WITH_HWY": "OFF",
+        "ENABLE_OPENMP": "ON",
+        "SCATTNLAY_STATIC_RUNTIME": "ON",
+        "SCATTERLAB_DIR": "${sourceDir}/../../Lazarus/ScatterLab"
+      }
     }
   ],
   "buildPresets": [
@@ -104,6 +120,14 @@
       "name": "wasm-release",
       "configurePreset": "wasm-release",
       "displayName": "WebAssembly Release Build"
+    },
+    {
+      "name": "scatterlab",
+      "configurePreset": "scatterlab",
+      "displayName": "ScatterLab C API library",
+      "targets": [
+        "scattnlay_capi"
+      ]
     }
   ],
   "testPresets": [

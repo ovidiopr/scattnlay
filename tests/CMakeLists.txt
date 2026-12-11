@@ -26,6 +26,9 @@ if(GTest_FOUND)
         GTest::gtest GTest::gtest_main 
         project_warnings
     )
+    if(OpenMP_FOUND)
+        target_link_libraries("test_near_field" PRIVATE OpenMP::OpenMP_CXX)
+    endif()
     add_test(NAME "test_near_field"
         COMMAND "test_near_field")
 

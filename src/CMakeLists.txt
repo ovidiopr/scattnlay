@@ -28,21 +28,77 @@ set_target_properties(nmie_obj_dp PROPERTIES
     INTERPROCEDURAL_OPTIMIZATION ON
 )
 
-# C API shared library
+# C API shared library: scattnlay.dll (Windows), libscattnlay.so (Linux), libscattnlay.dylib (macOS),
+# loaded at run time by ScatterLab through bindings/pascal/scattnlay_api.pas.
+# It uses only the header templates (scalar engine), so it needs neither Highway nor nmie_obj_dp.
 if(BUILD_C_API)
+    option(SCATTNLAY_STATIC_RUNTIME "Link the C++ and OpenMP runtimes into the C API library where possible" ON)
+    set(SCATTERLAB_DIR "" CACHE PATH "Folder that receives a copy of the C API library after each build (empty = no copy)")
+
     add_library(scattnlay_capi SHARED ${CMAKE_CURRENT_LIST_DIR}/scattnlay_c.cc)
-    target_link_libraries(scattnlay_capi PRIVATE nmie_obj_dp project_warnings project_optimization)
+    target_link_libraries(scattnlay_capi PRIVATE project_warnings project_optimization)
     target_include_directories(scattnlay_capi PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}> $<INSTALL_INTERFACE:include/scattnlay>)
     target_compile_definitions(scattnlay_capi PRIVATE SCATTNLAY_CAPI_EXPORTS SCATTNLAY_VERSION="${PROJECT_VERSION}")
     set_target_properties(scattnlay_capi PROPERTIES
         OUTPUT_NAME scattnlay
+        POSITION_INDEPENDENT_CODE ON
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-    if(OpenMP_FOUND)
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(WIN32)
+        # scattnlay.dll with every compiler (MinGW would name it libscattnlay.dll)
+        set_target_properties(scattnlay_capi PROPERTIES PREFIX "" IMPORT_PREFIX "")
+    endif()
+
+    # OpenMP (parallel spectra and near fields)
+    set(_capi_static_omp OFF)
+    if(OpenMP_FOUND AND APPLE AND SCATTNLAY_STATIC_RUNTIME)
+        # Homebrew's static libomp, so the dylib does not depend on libomp.dylib
+        get_filename_component(_omp_dir "${OpenMP_CXX_LIB_NAMES}" DIRECTORY)
+        find_library(SCATTNLAY_LIBOMP_STATIC NAMES libomp.a
+            HINTS "${_omp_dir}" "${HOMEBREW_LIBOMP_PREFIX}/lib" /opt/homebrew/opt/libomp/lib /usr/local/opt/libomp/lib)
+        if(SCATTNLAY_LIBOMP_STATIC)
+            get_target_property(_omp_opts OpenMP::OpenMP_CXX INTERFACE_COMPILE_OPTIONS)
+            get_target_property(_omp_incs OpenMP::OpenMP_CXX INTERFACE_INCLUDE_DIRECTORIES)
+            if(_omp_opts)
+                target_compile_options(scattnlay_capi PRIVATE ${_omp_opts})
+            endif()
+            if(_omp_incs)
+                target_include_directories(scattnlay_capi PRIVATE ${_omp_incs})
+            endif()
+            target_link_libraries(scattnlay_capi PRIVATE "${SCATTNLAY_LIBOMP_STATIC}")
+            set(_capi_static_omp ON)
+        else()
+            message(STATUS "C API: libomp.a not found, the dylib will need libomp.dylib at run time")
+        endif()
+    endif()
+    if(OpenMP_FOUND AND NOT _capi_static_omp)
         target_link_libraries(scattnlay_capi PRIVATE OpenMP::OpenMP_CXX)
     endif()
+
+    # Runtimes
+    if(SCATTNLAY_STATIC_RUNTIME)
+        if(MINGW)
+            # No libstdc++, libgcc, libwinpthread or libgomp DLLs needed next to scattnlay.dll
+            target_link_options(scattnlay_capi PRIVATE -static)
+        elseif(MSVC)
+            # Static CRT; OpenMP still needs vcomp140.dll (Visual C++ redistributable)
+            set_property(TARGET scattnlay_capi PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            # Linux: keep the static libstdc++ symbols out of the export table
+            target_link_options(scattnlay_capi PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
+        endif()
+    endif()
+
+    if(SCATTERLAB_DIR)
+        add_custom_command(TARGET scattnlay_capi POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${SCATTERLAB_DIR}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:scattnlay_capi> "${SCATTERLAB_DIR}"
+            COMMENT "Copying $<TARGET_FILE_NAME:scattnlay_capi> to ${SCATTERLAB_DIR}")
+    endif()
+
     install(TARGETS scattnlay_capi
         RUNTIME DESTINATION bin
         LIBRARY DESTINATION lib
