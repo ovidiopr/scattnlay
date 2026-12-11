@@ -113,6 +113,55 @@ int main(void) {
     }
   }
   {
+    /* Convergence and accuracy; references from an 80-800 digit mpmath evaluation */
+    double q[SCATTNLAY_NQ];
+    int terms = 0;
+    /* A one-term series must still contain that term (Rayleigh sphere) */
+    const double xr = 0.1, mr[2] = {1.5, 0.0};
+    scattnlay_mie(1, &xr, mr, -1, 1, 0, NULL, q, NULL, NULL, &terms);
+    check("nmax = 1 Qext", q[SCATTNLAY_QEXT], 2.3084093578520512734e-5, 1e-5);
+    /* Weakly absorbing sphere: Qabs without cancellation against Qext - Qsca */
+    const double xw = 2.0, mw[2] = {1.5, 1e-6};
+    scattnlay_mie(1, &xw, mw, -1, -1, 0, NULL, q, NULL, NULL, &terms);
+    check("weak absorption Qabs", q[SCATTNLAY_QABS], 9.1696222411212377126e-6, 1e-13);
+    /* Tiny sphere: Qext from two positive series */
+    const double xt = 1e-3, mt[2] = {1.33, 1e-7};
+    scattnlay_mie(1, &xt, mt, -1, -1, 0, NULL, q, NULL, NULL, &terms);
+    check("tiny sphere Qext", q[SCATTNLAY_QEXT], 2.2482689645778992728e-10, 1e-13);
+    check("tiny sphere Qabs", q[SCATTNLAY_QABS], 2.2471590764826581868e-10, 1e-13);
+    /* High index: the series length follows the outer size parameter only */
+    const double xh = 1.0, mh[2] = {200.0, 0.0};
+    int rc = scattnlay_mie(1, &xh, mh, -1, -1, 0, NULL, q, NULL, NULL, &terms);
+    if (rc != SCATTNLAY_OK || terms > 30) { printf("FAILED high index: rc %d, %d terms\n", rc, terms); ++failures; }
+    check("high index Qext", q[SCATTNLAY_QEXT], 1.9849380087850444392, 1e-13);
+    /* Opaque absorbing shell (Im(m) x of 800 at the surface) */
+    const double xo[2] = {10.0, 20.0}, mo[4] = {1.5, 0.0, 1.0, 40.0};
+    rc = scattnlay_mie(2, xo, mo, -1, -1, 0, NULL, q, NULL, NULL, &terms);
+    if (rc != SCATTNLAY_OK) { printf("FAILED opaque shell (%d: %s)\n", rc, scattnlay_last_error()); ++failures; }
+    check("opaque shell Qext", q[SCATTNLAY_QEXT], 2.0605543720640673816, 1e-13);
+    check("opaque shell Qsca", q[SCATTNLAY_QSCA], 2.0569366788640343102, 1e-13);
+    /* Thick shell: tangential E continuous across the core boundary */
+    const double xs[2] = {11.3, 37.8}, ms[4] = {1.5, 0.0, 1.125, 0.0};
+    const double d[3] = {0.48, 0.64, -0.6};
+    double px[2], py[2], pz[2], E[12];
+    for (int s = 0; s < 2; ++s) {
+      const double r = xs[0] * (s ? 1.0 + 1e-11 : 1.0 - 1e-11);
+      px[s] = r * d[0]; py[s] = r * d[1]; pz[s] = r * d[2];
+    }
+    scattnlay_field(2, xs, ms, -1, -1, -1, -1, 2, px, py, pz, E, NULL, &terms);
+    double jump = 0.0, emax = 0.0;
+    for (int part = 0; part < 2; ++part) {
+      double er[2];
+      for (int s = 0; s < 2; ++s) er[s] = E[6 * s + part] * d[0] + E[6 * s + 2 + part] * d[1] + E[6 * s + 4 + part] * d[2];
+      for (int c = 0; c < 3; ++c) {
+        const double t0 = E[2 * c + part] - er[0] * d[c], t1 = E[6 + 2 * c + part] - er[1] * d[c];
+        jump = fmax(jump, fabs(t0 - t1));
+        emax = fmax(emax, fabs(E[2 * c + part]));
+      }
+    }
+    check("thick shell tangential E jump", jump / emax, 0.0, 1e-8);
+  }
+  {
     /* Error paths */
     double q[SCATTNLAY_NQ];
     const double x[2] = {2.0, 1.0}, m[4] = {1.5, 0.0, 1.2, 0.0};
