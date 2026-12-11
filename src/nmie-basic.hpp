@@ -48,9 +48,12 @@
 //
 // Hereinafter all equations numbers refer to [2]
 //*****************************************************************************//
+#include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "nmie.hpp"
@@ -371,12 +374,23 @@ void calcScattCoeffsKernel(
         auto psi_n = Engine::load(&PsiXL[n*lanes]);
         auto zeta_n = Engine::load(&ZetaXL[n*lanes]);
 
+        // Re(a_n + b_n) - |a_n|^2 - |b_n|^2 = -Im(t_a)/|D_a|^2 - Im(t_b)/|D_b|^2 (Wronskian, no cancellation)
+        auto abs_val = zero;
         if (pl < (L - 1)) {
              computeAnBnBatch<FloatType, Engine>(
                   n_val, x_L, ha, hb, m_L,
                   psi_np1, zeta_np1, psi_n, zeta_n,
                   an_val, bn_val
              );
+             const typename Engine::RealV x_Lr = x_L;
+             auto n_x = n_val / x_Lr;
+             auto ta = (ha / m_L) + n_x;
+             auto tb = (m_L * hb) + n_x;
+             auto Da = (ta * zeta_np1) - zeta_n;
+             auto Db = (tb * zeta_np1) - zeta_n;
+             auto Da2 = Engine::get_real(Da) * Engine::get_real(Da) + Engine::get_imag(Da) * Engine::get_imag(Da);
+             auto Db2 = Engine::get_real(Db) * Engine::get_real(Db) + Engine::get_imag(Db) * Engine::get_imag(Db);
+             abs_val = zero - (Engine::get_imag(ta) / Da2 + Engine::get_imag(tb) / Db2);
         } else {
              an_val = calc_an<FloatType, Engine>(
                   n_val, x_L, zero_c, one_c,
@@ -387,6 +401,7 @@ void calcScattCoeffsKernel(
         
         Engine::store(an_val, &an[n*lanes]);
         Engine::store(bn_val, &bn[n*lanes]);
+        Engine::store(Engine::make_complex(abs_val, zero), &buffers.absn[n*lanes]);
     }
 }
 
@@ -742,32 +757,10 @@ unsigned int MultiLayerMie<FloatType, Engine>::calcNstop(FloatType xL) const {
 // ********************************************************************** //
 // Maximum number of terms required for the calculation                   //
 // ********************************************************************** //
+// Series length from the outer size parameter only (the D1 recurrences choose their own start)
 template <typename FloatType, MathEngine Engine>
 unsigned int MultiLayerMie<FloatType, Engine>::calcNmax(FloatType xL) const {
-  const int pl = PEC_layer_position_;
-  const unsigned int first_layer = (pl > 0) ? pl : 0;
-  unsigned int ri, riM1, nmax = 0;
-  const std::vector<FloatType>& x = size_param_;
-  const std::vector<std::complex<FloatType>>& m = refractive_index_;
-  nmax = calcNstop(xL);
-  for (unsigned int i = first_layer; i < x.size(); i++) {
-    if (static_cast<int>(i) >
-        PEC_layer_position_)  // static_cast used to avoid warning
-      ri = newround(cabs(x[i] * m[i]));
-    else
-      ri = 0;
-    nmax = std::max(nmax, ri);
-    // first layer is pec, if pec is present
-    if ((i > first_layer) && (static_cast<int>(i - 1) > PEC_layer_position_))
-      riM1 = newround(cabs(x[i - 1] * m[i]));
-    else
-      riM1 = 0;
-    nmax = std::max(nmax, riM1);
-  }
-  nmax += 15;  // Final nmax value
-  // nmax *= nmax;
-  // printf("using nmax %i\n", nmax);
-  return nmax;
+  return calcNstop(xL) + 4;
 }
 
 // ********************************************************************** //
@@ -1001,6 +994,7 @@ void MultiLayerMie<FloatType, Engine>::calcScattCoeffs() const {
   isScaCoeffsCalc_ = false;
   an_.clear();
   bn_.clear();
+  absn_.clear();
 
   const std::vector<FloatType>& x = size_param_;
   const std::vector<std::complex<FloatType>>& m = refractive_index_;
@@ -1045,41 +1039,32 @@ void MultiLayerMie<FloatType, Engine>::calcScattCoeffs() const {
   
   an_.resize(nmax_);
   bn_.resize(nmax_);
+  absn_.resize(nmax_);
   for(int n=0; n<nmax_; ++n) {
     an_[n] = buffers.an[n * lanes];
     bn_[n] = buffers.bn[n * lanes];
+    absn_[n] = buffers.absn[n * lanes].real();
   }
 
-  FloatType a0 = 0, b0 = 0;
-
+  // A non-finite term may end the series only if the previous terms are negligible
+  FloatType largest = 0;
   for (int n = 0; n < nmax_; n++) {
-    if (n == 0) {
-      a0 = cabs(an_[0]);
-      b0 = cabs(bn_[0]);
-    }
-    if (n == nmax_ - 1 && nmax_preset_ <= 0 &&
-        (cabs(an_[n]) / a0 > convergence_threshold_ &&
-         cabs(bn_[n]) / b0 > convergence_threshold_)) {
-      std::cout << "Failed to converge in Mie series for nmax=" << nmax_
-                << std::endl;
-      std::cout << "convergence threshold: " << convergence_threshold_
-                << std::endl;
-      std::cout << "Mie series a[nmax]/a[1]:" << cabs(an_[n]) / a0
-                << " and b[nmax]/b[1]:" << cabs(bn_[n]) / b0 << std::endl;
-    }
-
-    if (nmm::isnan(an_[n].real()) || nmm::isnan(an_[n].imag()) ||
-        nmm::isnan(bn_[n].real()) || nmm::isnan(bn_[n].imag())) {
-      std::cout
-          << "nmax value was changed due to unexpected error!!! New values is "
-          << n << " (was " << nmax_ << ")" << std::endl;
+    const bool bad = !std::isfinite(an_[n].real()) || !std::isfinite(an_[n].imag()) ||
+                     !std::isfinite(bn_[n].real()) || !std::isfinite(bn_[n].imag()) ||
+                     !std::isfinite(absn_[n]);
+    if (bad) {
+      const FloatType last = (n > 0) ? cabs(an_[n - 1]) + cabs(bn_[n - 1]) : 1;
+      if (n == 0 || last > static_cast<FloatType>(1e-10) * largest)
+        throw std::runtime_error("Mie series: non-finite coefficient at n = " + std::to_string(n + 1) +
+                                 " before convergence (nmax = " + std::to_string(nmax_) + ")");
       nmax_ = n;
       an_.resize(nmax_);
       bn_.resize(nmax_);
+      absn_.resize(nmax_);
       break;
     }
-
-  }  // end of for an and bn terms
+    largest = std::max(largest, cabs(an_[n]) + cabs(bn_[n]));
+  }
   isScaCoeffsCalc_ = true;
 }  // end of MultiLayerMie::calcScattCoeffs()
 
@@ -1092,7 +1077,8 @@ void sumMieSeriesKernel(const int nmax,
                         const std::vector<FloatType>& theta,
                         MieBuffers<FloatType, Engine>& buffers,
                         std::vector<typename Engine::ComplexV>& S1,
-                        std::vector<typename Engine::ComplexV>& S2) {
+                        std::vector<typename Engine::ComplexV>& S2,
+                        const std::complex<FloatType>* absn_ptr = nullptr) {
   using ComplexV = typename Engine::ComplexV;
   using RealV = typename Engine::RealV;
 
@@ -1102,6 +1088,7 @@ void sumMieSeriesKernel(const int nmax,
   auto Qext_sum = zero;
   auto Qsca_sum = zero;
   auto Qpr_sum = zero;
+  auto Qabs_sum = zero;
   auto Qbk_sum = Engine::make_complex(zero, zero);
 
   size_t num_angles = theta.size();
@@ -1120,7 +1107,7 @@ void sumMieSeriesKernel(const int nmax,
   ComplexV an_prev = Engine::make_complex(zero, zero);
   ComplexV bn_prev = Engine::make_complex(zero, zero);
 
-  for (int n = 1; n < nmax; ++n) {
+  for (int n = 1; n <= nmax; ++n) {
     auto vn = Engine::set(static_cast<FloatType>(n));
     auto mask = Engine::le(vn, vnmax);
 
@@ -1145,6 +1132,12 @@ void sumMieSeriesKernel(const int nmax,
                  (Engine::get_imag(bn) * Engine::get_imag(bn));
     auto term_sca = n2p1 * (an_sq + bn_sq);
     Qsca_sum = Qsca_sum + term_sca;
+
+    if (absn_ptr) {
+      auto absn = Engine::get_real(Engine::load(&absn_ptr[offset]));
+      absn = Engine::select(mask, absn, zero);
+      Qabs_sum = Qabs_sum + n2p1 * absn;
+    }
 
     RealV sign = (n % 2 == 0) ? one : Engine::set(-1.0);
     auto an_minus_bn = an - bn;
@@ -1216,10 +1209,16 @@ void sumMieSeriesKernel(const int nmax,
   auto x2 = x * x;
   auto norm = two / x2;
 
-  buffers.Qext = Qext_sum * norm;
   buffers.Qsca = Qsca_sum * norm;
+  if (absn_ptr) {
+    // Qext as a sum of two positive series: accurate for small or weakly absorbing particles
+    buffers.Qabs = Qabs_sum * norm;
+    buffers.Qext = buffers.Qsca + buffers.Qabs;
+  } else {
+    buffers.Qext = Qext_sum * norm;
+    buffers.Qabs = buffers.Qext - buffers.Qsca;
+  }
   buffers.Qpr = buffers.Qext - (four * Qpr_sum / x2);
-  buffers.Qabs = buffers.Qext - buffers.Qsca;
 
   auto qbk_mag_sq = (Engine::get_real(Qbk_sum) * Engine::get_real(Qbk_sum)) +
                     (Engine::get_imag(Qbk_sum) * Engine::get_imag(Qbk_sum));
@@ -1341,11 +1340,15 @@ void MultiLayerMie<FloatType, Engine>::RunMieCalculationStateless(
   size_t lanes = Engine::Lanes();
   std::vector<std::complex<FloatType>> an_simd(nmax_ * lanes);
   std::vector<std::complex<FloatType>> bn_simd(nmax_ * lanes);
+  // Stable absorption terms exist only when an_ came from calcScattCoeffs
+  const bool have_abs = absn_.size() == an_.size() && static_cast<int>(an_.size()) == nmax_;
+  std::vector<std::complex<FloatType>> absn_simd(have_abs ? nmax_ * lanes : 0);
   
   for (int n = 0; n < nmax_; ++n) {
       for (size_t l = 0; l < lanes; ++l) {
           an_simd[n * lanes + l] = an_[n];
           bn_simd[n * lanes + l] = bn_[n];
+          if (have_abs) absn_simd[n * lanes + l] = absn_[n];
       }
   }
 
@@ -1354,7 +1357,8 @@ void MultiLayerMie<FloatType, Engine>::RunMieCalculationStateless(
       Engine::set(static_cast<FloatType>(nmax_)), 
       Engine::set(x.back()), 
       an_simd.data(), bn_simd.data(),
-      theta_, buffers, S1_simd, S2_simd);
+      theta_, buffers, S1_simd, S2_simd,
+      have_abs ? absn_simd.data() : nullptr);
 
   // Copy back S1_simd to buffers.S1_res
   buffers.S1_res.resize(theta_.size());

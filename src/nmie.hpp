@@ -419,6 +419,8 @@ class MultiLayerMie {
   std::vector<std::complex<FloatType>> refractive_index_;
   // Scattering coefficients
   mutable std::vector<std::complex<FloatType>> an_, bn_;
+  // Re(a_n + b_n) - |a_n|^2 - |b_n|^2, computed without cancellation
+  mutable std::vector<FloatType> absn_;
   mutable std::vector<std::vector<std::complex<FloatType>>> aln_, bln_, cln_, dln_;
   // Points for field evaluation
   mutable std::vector<std::vector<FloatType>> coords_;

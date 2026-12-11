@@ -486,8 +486,8 @@ void evalDownwardD1(const ComplexType z,
 template <typename Engine>
 inline typename Engine::ComplexV stableUpwardFactor(typename Engine::ComplexV a, typename Engine::ComplexV b) {
   auto one = Engine::make_complex(Engine::set(1.0), Engine::set(0.0));
-  auto a2 = Engine::add(Engine::mul(Engine::get_real(a), Engine::get_real(a)), Engine::mul(Engine::get_imag(a), Engine::get_imag(a)));
-  auto b2 = Engine::add(Engine::mul(Engine::get_real(b), Engine::get_real(b)), Engine::mul(Engine::get_imag(b), Engine::get_imag(b)));
+  auto a2 = Engine::get_real(a) * Engine::get_real(a) + Engine::get_imag(a) * Engine::get_imag(a);
+  auto b2 = Engine::get_real(b) * Engine::get_real(b) + Engine::get_imag(b) * Engine::get_imag(b);
   return Engine::select(Engine::ge(a2, b2), a, one / b);
 }
 
@@ -507,15 +507,17 @@ void evalUpwardD3(const ComplexType z,
   auto one = Engine::set(1.0);
   auto zero = Engine::set(0.0);
 
-  // psi_0 zeta_0 = sin(z) (sin(z) - i cos(z)) = -i exp(iz) sin(z); this
-  // product form avoids the cancellation in 0.5 (1 - exp(2iz)) for small |z|
+  // psi_0 zeta_0 = (1 - exp(2iz))/2 via expm1: accurate for small |z|, no 0*inf for large Im z
   auto z_re = Engine::get_real(z);
   auto z_im = Engine::get_imag(z);
-  auto exp_minus_im = Engine::exp(zero - z_im);
-  auto exp_iz = Engine::make_complex(Engine::cos(z_re) * exp_minus_im,
-                                     Engine::sin(z_re) * exp_minus_im);
-  auto minus_i = Engine::make_complex(zero, Engine::set(-1.0));
-  auto psi_zeta_0 = minus_i * exp_iz * complex_sin<FloatType, Engine, ComplexType>(z);
+  auto two = Engine::set(2.0);
+  auto half = Engine::set(0.5);
+  auto a = zero - two * z_im;
+  auto b = two * z_re;
+  auto s_half = Engine::sin(z_re);
+  auto em1_re = Engine::expm1(a) * Engine::cos(b) - two * s_half * s_half;
+  auto em1_im = Engine::exp(a) * Engine::sin(b);
+  auto psi_zeta_0 = Engine::make_complex(zero - half * em1_re, zero - half * em1_im);
   Engine::store(psi_zeta_0, &PsiZeta[0]);
 
   auto d3_0 = Engine::make_complex(zero, one);

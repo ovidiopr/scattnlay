@@ -251,7 +251,7 @@ struct MieBuffers {
   VectorC Q, Ha, Hb;
 
   // Stateless buffers
-  VectorC an, bn;
+  VectorC an, bn, absn;
   VectorC aln, bln, cln, dln;
 
   typename Engine::RealV Qext, Qsca, Qabs, Qbk, Qpr, g, albedo;
@@ -290,6 +290,7 @@ struct MieBuffers {
 
     if (an.size() < size) an.resize(size);
     if (bn.size() < size) bn.resize(size);
+    if (absn.size() < size) absn.resize(size);
 
     if (aln.size() < total_size)
       aln.resize(total_size);
@@ -328,6 +329,7 @@ struct MieBuffers {
 
     if (an.capacity() < size) an.reserve(size);
     if (bn.capacity() < size) bn.reserve(size);
+    if (absn.capacity() < size) absn.reserve(size);
 
     if (aln.capacity() < total_size)
       aln.reserve(total_size);

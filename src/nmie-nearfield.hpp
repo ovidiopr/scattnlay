@@ -47,6 +47,8 @@
 //                                                                                  //
 // Hereinafter all equations numbers refer to [2]                                   //
 //**********************************************************************************//
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <stdexcept>
@@ -497,19 +499,40 @@ void calcExpanCoeffsKernel(
       }
     }
 
-    std::vector<std::complex<FloatType> > D1z(nmax + 1), D1z1(nmax + 1), D3z(nmax + 1), D3z1(nmax + 1);
-    std::vector<std::complex<FloatType> > Psiz(nmax + 1), Psiz1(nmax + 1), Zetaz(nmax + 1), Zetaz1(nmax + 1);
-    std::complex<FloatType> denomZeta, denomPsi, T1, T2, T3, T4;
-
+    // F = d psi - a zeta, G = c psi - b zeta; from a boundary value B and log-derivative H (Ha, Hb):
+    // d = B zeta (D3 - H)/i, a = B psi (D1 - H)/i (Wronskian); psi parts at the outer, zeta parts at the inner boundary
+    using cplx = std::complex<FloatType>;
     auto &m = refractive_index;
-    std::vector< std::complex<FloatType> > m1(L);
+    const auto& Ha = buffers.Ha;
+    const auto& Hb = buffers.Hb;
+    const cplx c_i(0.0, 1.0);
+    const int pl = PEC_layer_position;
 
-    for (int l = 0; l < L - 1; l++) m1[l] = m[l + 1];
-    m1[L - 1] = std::complex<FloatType> (1.0, 0.0);
+    std::vector<cplx> D1o(nmax + 1), D3o(nmax + 1), Psio(nmax + 1), Zetao(nmax + 1);
+    std::vector<cplx> D1i(nmax + 1), D3i(nmax + 1), Psii(nmax + 1), Zetai(nmax + 1);
+    std::vector<cplx> Ba(nmax), Bb(nmax);
 
-    std::complex<FloatType> z, z1;
+    auto finite = [](const cplx& v) { return std::isfinite(v.real()) && std::isfinite(v.imag()); };
+    // relative size of a difference of two log-derivatives (small = cancellation)
+    auto sep = [](const cplx& u, const cplx& v) {
+      const FloatType s = std::abs(u) + std::abs(v);
+      return s > 0 ? std::abs(u - v) / s : FloatType(1);
+    };
+
+    // Boundary values at the particle surface from the outer field psi - a_n zeta
+    {
+      const FloatType xL = size_param[L - 1];
+      calcPsiZeta(cplx(xL, 0.0), nmax, Psio, Zetao);
+      for (int n = 0; n < nmax; n++) {
+        Ba[n] = Psio[n + 1] - an[n * lanes] * Zetao[n + 1];
+        Bb[n] = m[L - 1] * (Psio[n + 1] - bn[n * lanes] * Zetao[n + 1]);
+        if (!finite(Ba[n])) Ba[n] = c_zero;
+        if (!finite(Bb[n])) Bb[n] = c_zero;
+      }
+    }
+
     for (int l = L - 1; l >= 0; l--) {
-      if (l <= PEC_layer_position) { // We are inside a PEC. All coefficients must be zero!!!
+      if (l <= pl) { // We are inside a PEC. All coefficients must be zero!!!
         for (int n = 0; n < nmax; n++) {
           size_t idx = l * stride + n * lanes;
           for (size_t j = 0; j < lanes; ++j) {
@@ -519,46 +542,75 @@ void calcExpanCoeffsKernel(
             dln[idx + j] = c_zero;
           }
         }
-      } else { // Regular material
-        z = size_param[l]*m[l];
-        z1 = size_param[l]*m1[l];
+        continue;
+      }
+      const cplx zo = size_param[l] * m[l];
+      calcD1D3(zo, nmax, D1o, D3o);
+      calcPsiZeta(zo, nmax, Psio, Zetao);
 
-        calcD1D3(z, nmax, D1z, D3z);
-        calcD1D3(z1, nmax, D1z1, D3z1);
-        calcPsiZeta(z, nmax, Psiz, Zetaz);
-        calcPsiZeta(z1, nmax, Psiz1, Zetaz1);
+      // Is there an inner boundary to carry the boundary values to?
+      const bool inner = (l > 0) && (l - 1 > pl);
+      cplx zi, rpsi, rzeta;
+      if (inner) {
+        zi = size_param[l - 1] * m[l];
+        calcD1D3(zi, nmax, D1i, D3i);
+        calcPsiZeta(zi, nmax, Psii, Zetai);
+        // psi_0 = sin z, zeta_0 = -i exp(iz)
+        rpsi = std::sin(zo) / std::sin(zi);
+        rzeta = std::exp(c_i * (zo - zi));
+      }
 
-        for (int n = 0; n < nmax; n++) {
-          int n1 = n + 1;
+      for (int n = 0; n < nmax; n++) {
+        const int n1 = n + 1;
+        const size_t hidx = l * stride + n * lanes;
+        const cplx ha = Ha[hidx], hb = Hb[hidx];
 
-          denomZeta = Zetaz[n1]*(D1z[n1] - D3z[n1]);
-          denomPsi  =  Psiz[n1]*(D1z[n1] - D3z[n1]);
+        cplx val_dln = Ba[n] * Zetao[n1] * (D3o[n1] - ha) / c_i;
+        cplx val_aln = Ba[n] * Psio[n1] * (D1o[n1] - ha) / c_i;
+        cplx val_cln = Bb[n] * Zetao[n1] * (D3o[n1] - hb) / c_i;
+        cplx val_bln = Bb[n] * Psio[n1] * (D1o[n1] - hb) / c_i;
+        if (!finite(val_dln) || !finite(val_aln)) val_dln = val_aln = c_zero;
+        if (!finite(val_cln) || !finite(val_bln)) val_cln = val_bln = c_zero;
 
-          size_t next_idx = (l + 1) * stride + n * lanes;
-          // Read from first lane (assuming replication)
-          auto aln_next = aln[next_idx];
-          auto bln_next = bln[next_idx];
-          auto cln_next = cln[next_idx];
-          auto dln_next = dln[next_idx];
+        const size_t curr_idx = l * stride + n * lanes;
+        for (size_t j = 0; j < lanes; ++j) {
+          aln[curr_idx + j] = val_aln;
+          bln[curr_idx + j] = val_bln;
+          cln[curr_idx + j] = val_cln;
+          dln[curr_idx + j] = val_dln;
+        }
 
-          T1 =  aln_next*Zetaz1[n1] - dln_next*Psiz1[n1];
-          T2 = (bln_next*Zetaz1[n1] - cln_next*Psiz1[n1])*m[l]/m1[l];
+        if (inner) {
+          // psi_n and zeta_n ratios between the outer and inner boundary
+          const FloatType nf = static_cast<FloatType>(n1);
+          rpsi *= (nf / zo - D1o[n]) / (nf / zi - D1i[n]);
+          rzeta *= (nf / zo - D3o[n]) / (nf / zi - D3i[n]);
 
-          T3 = (dln_next*D1z1[n1]*Psiz1[n1] - aln_next*D3z1[n1]*Zetaz1[n1])*m[l]/m1[l];
-          T4 =  cln_next*D1z1[n1]*Psiz1[n1] - bln_next*D3z1[n1]*Zetaz1[n1];
+          const size_t iidx = (l - 1) * stride + n * lanes;
+          // log-derivatives of F and G just inside the inner boundary
+          const cplx hia = (m[l] / m[l - 1]) * Ha[iidx];
+          const cplx hib = (m[l - 1] / m[l]) * Hb[iidx];
 
-          size_t curr_idx = l * stride + n * lanes;
-          auto val_aln = (D1z[n1]*T1 + T3)/denomZeta;
-          auto val_bln = (D1z[n1]*T2 + T4)/denomZeta;
-          auto val_cln = (D3z[n1]*T2 + T4)/denomPsi;
-          auto val_dln = (D3z[n1]*T1 + T3)/denomPsi;
-
+          // B at the inner boundary from the zeta ratio, or the psi ratio if the field is nearly pure zeta
+          auto carry = [&](const cplx& B, const cplx& h, const cplx& hin) {
+            const FloatType sz = std::min(sep(D3o[n1], h), sep(D3i[n1], hin));
+            const FloatType sp = std::min(sep(D1o[n1], h), sep(D1i[n1], hin));
+            cplx v = (sz >= sp) ? B * rzeta * (D3o[n1] - h) / (D3i[n1] - hin)
+                                : B * rpsi * (D1o[n1] - h) / (D1i[n1] - hin);
+            return finite(v) ? v : c_zero;
+          };
+          const cplx Fi = carry(Ba[n], ha, hia);
+          const cplx Gi = carry(Bb[n], hb, hib);
+          val_aln = Fi * Psii[n1] * (D1i[n1] - hia) / c_i;
+          val_bln = Gi * Psii[n1] * (D1i[n1] - hib) / c_i;
+          if (!finite(val_aln)) val_aln = c_zero;
+          if (!finite(val_bln)) val_bln = c_zero;
           for (size_t j = 0; j < lanes; ++j) {
             aln[curr_idx + j] = val_aln;
             bln[curr_idx + j] = val_bln;
-            cln[curr_idx + j] = val_cln;
-            dln[curr_idx + j] = val_dln;
           }
+          Ba[n] = Fi;
+          Bb[n] = (m[l - 1] / m[l]) * Gi;
         }
       }
     }
@@ -615,10 +667,20 @@ void calcExpanCoeffsKernel(
     MieBuffers<FloatType, Engine> buffers;
     buffers.resize(nmax_, L, 0);
 
+    // The expansion kernel needs Ha and Hb of every layer
+    auto get_x = [&](int l) { return Engine::set(size_param_[l]); };
+    auto get_m = [&](int l) {
+      auto m_val = refractive_index_[l];
+      return Engine::make_complex(Engine::set(m_val.real()), Engine::set(m_val.imag()));
+    };
+    calcScattCoeffsKernel<FloatType, Engine>(nmax_, L, PEC_layer_position_, get_x, get_m, buffers);
+
     size_t lanes = Engine::Lanes();
     for (int n = 0; n < nmax_; ++n) {
-      buffers.an[n * lanes] = an_[n];
-      buffers.bn[n * lanes] = bn_[n];
+      for (size_t j = 0; j < lanes; ++j) {
+        buffers.an[n * lanes + j] = an_[n];
+        buffers.bn[n * lanes + j] = bn_[n];
+      }
     }
 
     calcExpanCoeffsKernel(nmax_, refractive_index_, size_param_, PEC_layer_position_, buffers);
