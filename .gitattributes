@@ -1,0 +1,8 @@
+# LF line endings in the repository and in working copies
+* text=auto eol=lf
+
+# Data files kept exactly as committed (CRLF)
+examples/Ag.txt -text
+examples/Si.txt -text
+examples/H2O/H2O-Hale.yml -text
+examples/NatureComm-2020-Plasmon*/Ag-Johnson-1972.yml -text
